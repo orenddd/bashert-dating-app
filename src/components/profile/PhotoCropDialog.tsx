@@ -1,7 +1,8 @@
 'use client'
 
 // עורך תמונה לפני שמירה: זום (סליידר / גלגלת / צביטה), גרירה למיקום וסיבוב,
-// עם חיתוך ליחס 3:4 — אותו יחס שבו התמונות מוצגות בפרופיל.
+// עם חיתוך ליחס 3:4 — אותו יחס שבו התמונות מוצגות בפרופיל (ProfileStory).
+// נפתח אוטומטית לכל תמונה חדשה, ואפשר לחזור אליו מכפתור "חיתוך".
 // הפלט הוא קובץ JPEG חדש שנחתך בפועל (לא רק שינוי תצוגה).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -19,11 +20,13 @@ interface PhotoCropDialogProps {
   src: string // blob URL של קובץ שנבחר, או URL ציבורי של תמונה שכבר הועלתה
   onCancel: () => void
   onApply: (file: File) => void
+  isNew?: boolean // חיתוך מיד אחרי בחירת הקובץ — "ביטול" משאיר את התמונה כמו שהיא
+  remaining?: number // כמה תמונות נוספות ממתינות לחיתוך
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
-export function PhotoCropDialog({ src, onCancel, onApply }: PhotoCropDialogProps) {
+export function PhotoCropDialog({ src, onCancel, onApply, isNew, remaining = 0 }: PhotoCropDialogProps) {
   const imgRef = useRef<HTMLImageElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const [imgSize, setImgSize] = useState<{ w: number; h: number } | null>(null)
@@ -186,11 +189,12 @@ export function PhotoCropDialog({ src, onCancel, onApply }: PhotoCropDialogProps
   const disabled = !imgSize || !frame || exporting
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-6 select-none" dir="rtl">
+    <div className="fixed inset-0 m-0 z-50 bg-black/95 flex flex-col items-center justify-center p-6 select-none" dir="rtl">
       <div className="w-full max-w-sm flex flex-col items-center gap-5">
         <div className="text-center">
           <h2 className="text-white text-lg font-bold">עריכת תמונה</h2>
           <p className="text-white/60 text-xs mt-1">גררו למיקום הרצוי, עשו זום בצביטה או בסליידר</p>
+          <p className="text-white/60 text-xs mt-1">כך התמונה תיראה בפרופיל{remaining > 0 && ` · עוד ${remaining} אחריה`}</p>
         </div>
 
         {/* מסגרת החיתוך */}
@@ -277,7 +281,7 @@ export function PhotoCropDialog({ src, onCancel, onApply }: PhotoCropDialogProps
             className="flex-1 h-12 rounded-2xl border border-white/25 text-white font-semibold flex items-center justify-center gap-2 hover:bg-white/10 transition-colors"
           >
             <X className="w-4 h-4" />
-            ביטול
+            {isNew ? 'השאר כמו שהיא' : 'ביטול'}
           </button>
           <button
             type="button"

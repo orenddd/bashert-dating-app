@@ -1,6 +1,6 @@
 import { v } from 'convex/values'
 import { query, mutation } from './_generated/server'
-import { requireUserId, currentUserId, hydratePhotos, photosForUsers } from './helpers'
+import { requireUserId, currentUserId, canViewUser, hydratePhotos, photosForUsers } from './helpers'
 
 export const listMine = query({
   args: {},
@@ -16,6 +16,7 @@ export const listMine = query({
 export const listByUser = query({
   args: { userId: v.id('users') },
   handler: async (ctx, args) => {
+    if (!(await canViewUser(ctx, args.userId))) return []
     const photos = await photosForUsers(ctx, [args.userId])
     photos.sort((a, b) => a.order_index - b.order_index)
     return photos

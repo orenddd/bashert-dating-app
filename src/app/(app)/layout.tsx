@@ -5,13 +5,17 @@ import { useRouter, usePathname } from 'next/navigation'
 import { AppNav } from '@/components/layout/AppNav'
 import { useAuth } from '@/components/shared/AuthProvider'
 
-// גילוי, לייקים, הודעות והתאמות פתוחים. חיפוש מתקדם עדיין חסום.
+// חיפוש מתקדם חסום לכולם; הגילוי פתוח בינתיים למנהלים בלבד
+// (נאכף גם בשרת — convex/profiles.ts:discover).
 const BLOCKED_PREFIXES = ['/search']
+const ADMIN_ONLY_PREFIXES = ['/discover']
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth()
   const router = useRouter()
   const pathname = usePathname()
+  const isAdmin = (user?.profile as unknown as Record<string, unknown>)?.is_admin === true
+  const isBlocked = [...BLOCKED_PREFIXES, ...(isAdmin ? [] : ADMIN_ONLY_PREFIXES)].some((p) => pathname.startsWith(p))
 
   useEffect(() => {
     if (isLoading) return
@@ -25,12 +29,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       return
     }
     // חסימת גישה לפרופילים אחרים — הפניה למסך הבית
-    if (BLOCKED_PREFIXES.some((p) => pathname.startsWith(p))) {
+    if (isBlocked) {
       router.replace('/home')
     }
-  }, [user, isLoading, router, pathname])
+  }, [user, isLoading, router, isBlocked])
 
-  if (isLoading) {
+  if (isLoading || isBlocked) {
     return (
       <div className="min-h-screen bg-[#F5F5F5] flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-[#0A0A0A] border-t-transparent rounded-full animate-spin" />

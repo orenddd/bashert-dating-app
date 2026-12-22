@@ -38,7 +38,7 @@ export async function fetchCurrentUserProfile(_userId?: string): Promise<DbProfi
   return (me?.profile ?? null) as unknown as DbProfile | null
 }
 
-export async function fetchMyStats(): Promise<{ likes: number; matches: number; views: number }> {
+export async function fetchMyStats(): Promise<{ likes: number; matches: number; views: number; messages: number }> {
   return await convex.query(api.profiles.myStats, {})
 }
 

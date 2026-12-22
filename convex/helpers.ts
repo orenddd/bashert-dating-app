@@ -24,6 +24,28 @@ export async function getProfile(ctx: QueryCtx | MutationCtx, userId: Id<'users'
     .unique()
 }
 
+// האם לצופה מותר לראות את הפרופיל: עצמו, מנהל, או מי שכבר יש ביניהם קשר
+// (לייק או בקשת הודעה באחד הכיוונים). עד הפתיחה לקהל אין גלישה חופשית.
+export async function canViewUser(ctx: QueryCtx | MutationCtx, target: Id<'users'>): Promise<boolean> {
+  const viewer = await getAuthUserId(ctx)
+  if (!viewer) return false
+  if (viewer === target) return true
+  if ((await getProfile(ctx, viewer))?.is_admin) return true
+  for (const [from, to] of [[viewer, target], [target, viewer]]) {
+    const request = await ctx.db
+      .query('message_requests')
+      .withIndex('by_from_and_to', (q) => q.eq('from_user_id', from).eq('to_user_id', to))
+      .first()
+    if (request) return true
+    const like = await ctx.db
+      .query('likes')
+      .withIndex('by_from_and_to', (q) => q.eq('from_user_id', from).eq('to_user_id', to))
+      .first()
+    if (like) return true
+  }
+  return false
+}
+
 export async function requireAdmin(ctx: QueryCtx | MutationCtx): Promise<Id<'users'>> {
   const userId = await requireUserId(ctx)
   const profile = await getProfile(ctx, userId)

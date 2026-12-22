@@ -11,7 +11,7 @@ import { photoObjectPosition } from '@/lib/faceDetection'
 import type { DbProfile, DbPhoto } from '@/lib/types/database'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Shield, Settings, Camera, Crown, Eye, Heart, ExternalLink, MapPin } from 'lucide-react'
+import { Shield, Settings, Camera, Crown, Eye, MessageCircle, MapPin } from 'lucide-react'
 import Link from 'next/link'
 
 const HOBBY_LABELS: Record<string, string> = {
@@ -34,8 +34,7 @@ export default function MyProfilePage() {
   const { user } = useAuth()
   const [profile, setProfile] = useState<DbProfile | null>(null)
   const [photos, setPhotos] = useState<DbPhoto[]>([])
-  const [likesCount, setLikesCount] = useState(0)
-  const [matchesCount, setMatchesCount] = useState(0)
+  const [messagesCount, setMessagesCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -52,8 +51,7 @@ export default function MyProfilePage() {
           setProfile(data.profile)
           setPhotos(data.photos)
         }
-        setLikesCount(stats.likes)
-        setMatchesCount(stats.matches)
+        setMessagesCount(stats.messages ?? 0)
       } finally {
         setIsLoading(false)
       }
@@ -117,9 +115,9 @@ export default function MyProfilePage() {
               </div>
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-            <button className="absolute bottom-3 end-3 bg-white/20 backdrop-blur-sm border border-white/30 text-white p-2 rounded-xl">
+            <Link href="/profile/edit?tab=photos" aria-label="עריכת תמונות" className="absolute bottom-3 end-3 bg-white/20 backdrop-blur-sm border border-white/30 text-white p-2 rounded-xl">
               <Camera className="w-4 h-4" />
-            </button>
+            </Link>
           </div>
 
           <div className="p-5">
@@ -151,17 +149,13 @@ export default function MyProfilePage() {
 
             {/* Public view button */}
             <div className="mb-4">
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="border-[#E5E5E5] text-[#737373] rounded-xl hover:border-[#0A0A0A] hover:text-[#0A0A0A] gap-1.5"
+              <Link
+                href={`/profile/${user?.id}`}
+                className="w-full min-h-16 px-5 py-3 rounded-2xl bg-[#16244F] hover:bg-[#1B2B5E] text-[#F2C76A] text-lg font-bold flex items-center justify-center gap-3 text-center transition-colors"
               >
-                <Link href={`/profile/${user?.id}?preview=true`}>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  ראה את הפרופיל שלי כפי שנראה לאחרים
-                </Link>
-              </Button>
+                <Eye className="w-6 h-6 shrink-0" />
+                ראה את הפרופיל שלי כפי שנראה לאחרים
+              </Link>
             </div>
 
             {/* Subscription — כפתור שדרוג מוסתר זמנית */}
@@ -192,11 +186,10 @@ export default function MyProfilePage() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           {[
             { icon: Eye, value: profile.views_count, label: t.profile.views },
-            { icon: Heart, value: likesCount, label: 'לייקים' },
-            { icon: Heart, value: matchesCount, label: t.nav.matches },
+            { icon: MessageCircle, value: messagesCount, label: 'הודעות שקיבלת' },
           ].map(({ icon: Icon, value, label }) => (
             <div key={label} className="bg-[#F5F5F5] rounded-2xl p-4 text-center">
               <Icon className="w-5 h-5 text-[#737373] mx-auto mb-1" />
@@ -220,9 +213,9 @@ export default function MyProfilePage() {
                 )}
               </div>
             ))}
-            <button className="aspect-square rounded-2xl border-2 border-dashed border-[#E5E5E5] flex items-center justify-center hover:border-[#0A0A0A] transition-colors">
+            <Link href="/profile/edit?tab=photos" aria-label="הוספת תמונה" className="aspect-square rounded-2xl border-2 border-dashed border-[#E5E5E5] flex items-center justify-center hover:border-[#0A0A0A] transition-colors">
               <Camera className="w-6 h-6 text-[#D4D4D4]" />
-            </button>
+            </Link>
           </div>
         </div>
 

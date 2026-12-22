@@ -19,7 +19,7 @@ export function AppNav() {
 
   const navItems = [
     { href: '/home', icon: Home, label: 'בית' },
-    { href: '/discover', icon: Compass, label: 'גילוי' },
+    ...(isAdmin ? [{ href: '/discover', icon: Compass, label: 'גילוי' }] : []),
     { href: '/messages', icon: MessageCircle, label: 'הודעות' },
     { href: '/profile/me', icon: User, label: t.nav.profile },
   ]

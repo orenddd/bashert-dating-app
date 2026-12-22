@@ -3,7 +3,7 @@ import { query, mutation } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import type { QueryCtx } from './_generated/server'
 import {
-  withId, requireUserId, currentUserId, getProfile, requireAdmin,
+  withId, requireUserId, currentUserId, getProfile, requireAdmin, canViewUser,
   photosForUsers, type PhotoOut,
 } from './helpers'
 
@@ -43,16 +43,18 @@ async function attachPhotos(
   }))
 }
 
-// גילוי — רק פרופילים מאושרים ומלאים, לפי ההעדפות של המשתמש הנוכחי
+// גילוי — רק פרופילים מאושרים ומלאים, לפי ההעדפות של המשתמש הנוכחי.
+// עד הפתיחה לקהל: פתוח למנהלים בלבד.
 export const discover = query({
   args: { filters: filtersValidator, currentYear: v.number() },
   handler: async (ctx, args) => {
     const userId = await currentUserId(ctx)
     if (!userId) return []
     const me = await getProfile(ctx, userId)
+    if (!me?.is_admin) return []
     const f = args.filters
 
-    const seeking = me?.seeking && me.seeking !== 'both' ? me.seeking : null
+    const seeking = me.seeking && me.seeking !== 'both' ? me.seeking : null
     const rows = seeking
       ? await ctx.db
           .query('profiles')
@@ -92,10 +94,11 @@ export const discover = query({
   },
 })
 
-// פרופיל ציבורי של משתמש מסוים
+// פרופיל של משתמש מסוים, אם לצופה מותר לראות אותו
 export const byUserId = query({
   args: { userId: v.id('users') },
   handler: async (ctx, args) => {
+    if (!(await canViewUser(ctx, args.userId))) return null
     const profile = await getProfile(ctx, args.userId)
     if (!profile) return null
     const photos = await photosForUsers(ctx, [args.userId])
@@ -125,12 +128,27 @@ export const myStats = query({
   args: {},
   handler: async (ctx) => {
     const userId = await currentUserId(ctx)
-    if (!userId) return { likes: 0, matches: 0, views: 0 }
+    if (!userId) return { likes: 0, matches: 0, views: 0, messages: 0 }
     const likes = await ctx.db.query('likes').withIndex('by_to', (q) => q.eq('to_user_id', userId)).take(500)
     const m1 = await ctx.db.query('matches').withIndex('by_user1', (q) => q.eq('user1_id', userId)).take(500)
     const m2 = await ctx.db.query('matches').withIndex('by_user2', (q) => q.eq('user2_id', userId)).take(500)
     const profile = await getProfile(ctx, userId)
-    return { likes: likes.length, matches: m1.length + m2.length, views: profile?.views_count ?? 0 }
+
+    // הודעות שהתקבלו: הודעות של הצד השני בשיחות + בקשות שעוד לא הפכו לשיחה
+    // (בקשה שאושרה כבר נספרת כהודעה הראשונה בשיחה)
+    const c1 = await ctx.db.query('conversations').withIndex('by_participant1', (q) => q.eq('participant1_id', userId)).take(100)
+    const c2 = await ctx.db.query('conversations').withIndex('by_participant2', (q) => q.eq('participant2_id', userId)).take(100)
+    const pending = await ctx.db
+      .query('message_requests')
+      .withIndex('by_to_and_status', (q) => q.eq('to_user_id', userId).eq('status', 'pending'))
+      .take(200)
+    let messages = pending.length
+    for (const conv of [...c1, ...c2]) {
+      const rows = await ctx.db.query('messages').withIndex('by_conversation', (q) => q.eq('conversation_id', conv._id)).take(100)
+      messages += rows.filter((m) => m.sender_id !== userId).length
+    }
+
+    return { likes: likes.length, matches: m1.length + m2.length, views: profile?.views_count ?? 0, messages }
   },
 })
 
@@ -221,6 +239,7 @@ export const incrementViews = mutation({
   handler: async (ctx, args) => {
     const viewer = await currentUserId(ctx)
     if (!viewer || viewer === args.userId) return null
+    if ((await getProfile(ctx, viewer))?.is_admin) return null // בדיקות של הצוות אינן צפיות
     const profile = await getProfile(ctx, args.userId)
     if (!profile) return null
     await ctx.db.patch('profiles', profile._id, { views_count: profile.views_count + 1 })
