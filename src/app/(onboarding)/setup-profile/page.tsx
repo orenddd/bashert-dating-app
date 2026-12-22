@@ -326,6 +326,8 @@ export default function SetupProfilePage() {
   const [photos, setPhotos] = useState<PhotoItem[]>([])
   // תמונה שנפתחה לעריכה (זום/חיתוך/סיבוב) בדיאלוג
   const [editingPhotoId, setEditingPhotoId] = useState<string | null>(null)
+  // תמונות חדשות שממתינות לחיתוך — העורך נפתח להן אחת אחרי השנייה
+  const [cropQueue, setCropQueue] = useState<string[]>([])
   // הבטחות העלאה שעדיין רצות — "צור פרופיל" ממתין רק למי שטרם הסתיימה
   const uploadTasksRef = useRef<Map<string, Promise<void>>>(new Map())
   // תוצאות העלאה לפי id, מתעדכן סינכרונית (state עלול לפגר אחרי await)
@@ -672,6 +674,11 @@ export default function SetupProfilePage() {
     if (stepIndex > 0) setStepIndex(s => s - 1)
   }
 
+  const openNextCrop = (queue: string[]) => {
+    setEditingPhotoId(queue[0] ?? null)
+    setCropQueue(queue.slice(1))
+  }
+
   const handlePhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return
     const files = Array.from(e.target.files)
@@ -690,6 +697,7 @@ export default function SetupProfilePage() {
       }
     })
     setPhotos(prev => [...prev, ...newItems])
+    openNextCrop(newItems.filter(item => item.mediaType === 'image').map(item => item.id))
     // ההעלאה יוצאת לדרך מיד — עד הלחיצה על "צור פרופיל" היא כבר תסתיים
     newItems.forEach(item => uploadItem(item, item.file))
     // זיהוי פנים במקביל להעלאה — תמונה בלי פנים מקבלת סימון אזהרה
@@ -721,7 +729,7 @@ export default function SetupProfilePage() {
   // החלת עריכה (זום/חיתוך/סיבוב): הפריט מוחלף בפריט חדש עם הקובץ הערוך,
   // כדי שהעלאה ישנה שמסתיימת באיחור לא תדרוס את הגרסה הערוכה
   const applyEditedPhoto = (item: PhotoItem, file: File) => {
-    setEditingPhotoId(null)
+    openNextCrop(cropQueue)
     const newItem: PhotoItem = {
       id: newPhotoItemId(),
       previewUrl: URL.createObjectURL(file),
@@ -1272,10 +1280,10 @@ export default function SetupProfilePage() {
                   {item.mediaType === 'image' && item.status !== 'error' && (
                     <button
                       onClick={() => setEditingPhotoId(item.id)}
-                      className="absolute top-1 start-1 w-6 h-6 bg-black/60 rounded-full flex items-center justify-center text-white hover:bg-black"
+                      className="absolute top-1 start-1 h-6 px-2 gap-1 bg-black/60 rounded-full flex items-center justify-center text-white text-[11px] font-semibold hover:bg-black"
                       aria-label="עריכת תמונה"
                     >
-                      <Crop className="w-3 h-3" />
+                      <Crop className="w-3 h-3" />חיתוך
                     </button>
                   )}
                   {item.faceCheck === 'no_face' && item.status !== 'error' && (
@@ -1350,7 +1358,10 @@ export default function SetupProfilePage() {
               return editingItem ? (
                 <PhotoCropDialog
                   src={editingItem.previewUrl}
-                  onCancel={() => setEditingPhotoId(null)}
+                  key={editingItem.id}
+                  isNew
+                  remaining={cropQueue.length}
+                  onCancel={() => openNextCrop(cropQueue)}
                   onApply={file => applyEditedPhoto(editingItem, file)}
                 />
               ) : null

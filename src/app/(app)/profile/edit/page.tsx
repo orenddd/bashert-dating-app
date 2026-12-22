@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState, useEffect, useRef } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { AppHeader } from '@/components/layout/AppHeader'
 import { useAuth } from '@/components/shared/AuthProvider'
 import { fetchProfile } from '@/lib/api/profiles'
@@ -192,7 +192,17 @@ interface EditForm {
   open_food: string
 }
 
+// useSearchParams דורש גבול Suspense כדי שהעמוד ייבנה סטטית
 export default function EditProfilePage() {
+  return (
+    <Suspense>
+      <EditProfile />
+    </Suspense>
+  )
+}
+
+function EditProfile() {
+  const searchParams = useSearchParams()
   const { user, updateProfile } = useAuth()
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -221,6 +231,8 @@ export default function EditProfilePage() {
     | { kind: 'existing'; photo: DbPhoto }
     | null
   >(null)
+  // תמונות חדשות שממתינות לחיתוך — העורך נפתח להן אחת אחרי השנייה
+  const [cropQueue, setCropQueue] = useState<{ index: number; file: File }[]>([])
   // גרסאות ערוכות של תמונות קיימות — מועלות ומעדכנות את הרשומה רק בשמירה
   const [editedExisting, setEditedExisting] = useState<Map<string, { file: File; preview: string; face: FaceCheckResult | null }>>(new Map())
   const [saving, setSaving] = useState(false)
@@ -287,6 +299,12 @@ export default function EditProfilePage() {
     set(field, (arr.includes(value) ? arr.filter(x => x !== value) : [...arr, value]) as EditForm[typeof field])
   }
 
+  const openNextCrop = (queue: { index: number; file: File }[]) => {
+    const [next, ...rest] = queue
+    setCropQueue(rest)
+    setEditing(next ? { kind: 'new', index: next.index, src: URL.createObjectURL(next.file) } : null)
+  }
+
   const handleNewPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return
     const files = Array.from(e.target.files)
@@ -294,6 +312,9 @@ export default function EditProfilePage() {
     const accepted = files.slice(0, Math.max(0, 10 - total))
     setNewPhotos(prev => [...prev, ...accepted])
     e.target.value = ''
+    openNextCrop(accepted
+      .map((file, i) => ({ index: newPhotos.length + i, file }))
+      .filter(({ file }) => file.type.startsWith('image')))
     // זיהוי פנים לתמונות החדשות — תמונה בלי פנים מסומנת באזהרה
     const images = accepted.filter(f => f.type.startsWith('image'))
     void Promise.all(images.map(async file => {
@@ -317,7 +338,7 @@ export default function EditProfilePage() {
 
   const closeEditor = () => {
     if (editing?.kind === 'new') URL.revokeObjectURL(editing.src)
-    setEditing(null)
+    openNextCrop(cropQueue)
   }
 
   // החלת עריכה על תמונה חדשה שטרם הועלתה — הקובץ מוחלף בגרסה הערוכה
@@ -532,7 +553,7 @@ export default function EditProfilePage() {
     <div>
       <AppHeader title="עריכת פרופיל" showBack />
       <div className="max-w-2xl mx-auto p-4 md:p-6 pb-16">
-        <Tabs defaultValue="personal">
+        <Tabs defaultValue={searchParams.get('tab') === 'photos' ? 'photos' : 'personal'}>
           <TabsList className="w-full mb-6 bg-[#F5F5F5] rounded-2xl p-1 grid grid-cols-5">
             <TabsTrigger value="personal" className="rounded-xl text-xs">פרטים</TabsTrigger>
             <TabsTrigger value="seeking" className="rounded-xl text-xs">מחפש</TabsTrigger>
@@ -915,10 +936,10 @@ export default function EditProfilePage() {
                       {photo.media_type === 'image' && (
                         <button
                           onClick={() => setEditing({ kind: 'existing', photo })}
-                          className="absolute top-1 start-1 w-6 h-6 bg-black/60 rounded-full flex items-center justify-center text-white hover:bg-black"
+                          className="absolute top-1 start-1 h-6 px-2 gap-1 bg-black/60 rounded-full flex items-center justify-center text-white text-[11px] font-semibold hover:bg-black"
                           aria-label="עריכת תמונה"
                         >
-                          <Crop className="w-3 h-3" />
+                          <Crop className="w-3 h-3" />חיתוך
                         </button>
                       )}
                       {edited && (
@@ -948,10 +969,10 @@ export default function EditProfilePage() {
                     {file.type.startsWith('image') && (
                       <button
                         onClick={() => setEditing({ kind: 'new', index: i, src: URL.createObjectURL(file) })}
-                        className="absolute top-1 start-1 w-6 h-6 bg-black/60 rounded-full flex items-center justify-center text-white hover:bg-black"
+                        className="absolute top-1 start-1 h-6 px-2 gap-1 bg-black/60 rounded-full flex items-center justify-center text-white text-[11px] font-semibold hover:bg-black"
                         aria-label="עריכת תמונה"
                       >
-                        <Crop className="w-3 h-3" />
+                        <Crop className="w-3 h-3" />חיתוך
                       </button>
                     )}
                     {faceChecks.get(file)?.status === 'no_face' && (
@@ -1003,6 +1024,9 @@ export default function EditProfilePage() {
 
             {editing && (
               <PhotoCropDialog
+                key={editing.kind === 'new' ? editing.src : editing.photo.id}
+                isNew={editing.kind === 'new'}
+                remaining={cropQueue.length}
                 src={editing.kind === 'new'
                   ? editing.src
                   : editedExisting.get(editing.photo.id)?.preview ?? editing.photo.url}

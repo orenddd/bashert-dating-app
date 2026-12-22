@@ -6,6 +6,9 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/components/shared/AuthProvider'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useRouter } from 'next/navigation'
+import { useQuery } from 'convex/react'
+import { api } from '@/convex/_generated/api'
+import { photoObjectPosition } from '@/lib/faceDetection'
 
 interface Props {
   title?: string
@@ -15,6 +18,8 @@ interface Props {
 export function AppHeader({ title, showBack }: Props) {
   const { user } = useAuth()
   const router = useRouter()
+  const photos = useQuery(api.photos.listMine, user ? {} : 'skip')?.filter(p => p.media_type === 'image')
+  const photo = photos?.find(p => p.is_primary) ?? photos?.[0]
   const initials = user?.profile
     ? `${user.profile.first_name[0]}${user.profile.last_name[0]}`
     : 'U'
@@ -42,7 +47,7 @@ export function AppHeader({ title, showBack }: Props) {
         </Button>
         <Link href="/profile/me">
           <Avatar className="w-8 h-8">
-            <AvatarImage src={`https://picsum.photos/seed/current-user-1/80/80`} />
+            {photo?.url && <AvatarImage src={photo.url} className="object-cover" style={{ objectPosition: photoObjectPosition(photo) }} />}
             <AvatarFallback className="bg-[#0A0A0A] text-white text-xs font-medium">{initials}</AvatarFallback>
           </Avatar>
         </Link>
